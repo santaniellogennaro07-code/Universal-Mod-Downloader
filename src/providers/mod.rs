@@ -7,7 +7,7 @@ use crate::{config::Config, games::Game};
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 
@@ -50,11 +50,17 @@ pub fn all(cfg: &Config) -> Vec<Arc<dyn ModProvider>> {
     ]
 }
 
-pub fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(20))
-        .user_agent("UniversalModDownloader/0.1.0 (open source; github.com/OWNER/universal-mod-downloader)")
-        .build()
+/// Single shared HTTP client with minimal rustls TLS and bounded idle connections.
+pub fn agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::AgentBuilder::new()
+            .timeout(Duration::from_secs(20))
+            .max_idle_connections(4)
+            .max_idle_connections_per_host(2)
+            .user_agent("UniversalModDownloader/0.2.0 (open source; github.com/OWNER/universal-mod-downloader)")
+            .build()
+    })
 }
 
 pub fn err<E: std::fmt::Display>(e: E) -> String {
@@ -121,7 +127,12 @@ mod tests {
             versions: vs.iter().map(|x| x.to_string()).collect(),
             ..Default::default()
         };
-        let list = vec![mk("1.20.1", &[]), mk("1.19", &["1.19", "1.18"]), mk("", &[]), mk("", &["1.20.1", "1.21"])];
+        let list = vec![
+            mk("1.20.1", &[]),
+            mk("1.19", &["1.19", "1.18"]),
+            mk("", &[]),
+            mk("", &["1.20.1", "1.21"]),
+        ];
         assert_eq!(filter_version(list, Some("1.20.1")).len(), 3);
     }
 

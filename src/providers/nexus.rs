@@ -19,7 +19,7 @@ impl Nexus {
         }
         Ok(r.set("apikey", self.key.trim())
             .set("Application-Name", "UniversalModDownloader")
-            .set("Application-Version", "0.1.0")
+            .set("Application-Version", "0.2.0")
             .set("Accept", "application/json"))
     }
 
@@ -33,11 +33,13 @@ impl Nexus {
             let v = self.get("https://api.nexusmods.com/v1/games.json")?;
             let list = v
                 .as_array()
-                .cloned()
-                .unwrap_or_default()
-                .iter()
-                .map(|x| (s(&x["domain_name"]), s(&x["name"]), x["mods"].as_u64().unwrap_or(0)))
-                .collect();
+                .map(|arr| {
+                    arr.iter()
+                        .map(|x| (s(&x["domain_name"]), s(&x["name"]), x["mods"].as_u64().unwrap_or(0)))
+                        .collect()
+                })
+                .unwrap_or_default();
+            drop(v);
             *cache = Some(list);
         }
         let n = norm(&g.name);
@@ -76,13 +78,12 @@ impl ModProvider for Nexus {
     fn popular(&self, g: &Game, limit: usize) -> Res<Vec<ModEntry>> {
         let (d, _) = self.game(g)?.ok_or("Game not on Nexus Mods")?;
         let v = self.get(&format!("https://api.nexusmods.com/v1/games/{d}/mods/trending.json"))?;
-        Ok(v.as_array()
-            .cloned()
-            .unwrap_or_default()
-            .iter()
-            .take(limit)
-            .map(|x| Self::entry(&d, x))
-            .collect())
+        let list = v
+            .as_array()
+            .map(|arr| arr.iter().take(limit).map(|x| Self::entry(&d, x)).collect())
+            .unwrap_or_default();
+        drop(v);
+        Ok(list)
     }
     /// Uses the GraphQL v2 endpoint (best effort, Nexus may change it).
     fn search(&self, g: &Game, q: &str, limit: usize) -> Res<Vec<ModEntry>> {
@@ -104,26 +105,31 @@ impl ModProvider for Nexus {
             .into_json()
             .map_err(err)?;
         if let Some(e) = v["errors"][0]["message"].as_str() {
-            return Err(format!("Nexus search: {e}"));
+            let msg = format!("Nexus search: {e}");
+            drop(v);
+            return Err(msg);
         }
-        Ok(v["data"]["mods"]["nodes"]
+        let list = v["data"]["mods"]["nodes"]
             .as_array()
-            .cloned()
-            .unwrap_or_default()
-            .iter()
-            .map(|n| {
-                let id = n["modId"].as_u64().unwrap_or(0);
-                ModEntry {
-                    id: id.to_string(),
-                    name: s(&n["name"]),
-                    summary: s(&n["summary"]),
-                    downloads: n["downloads"].as_u64().unwrap_or(0),
-                    version: s(&n["version"]),
-                    versions: vec![],
-                    file_name: String::new(),
-                    url: format!("https://www.nexusmods.com/{d}/mods/{id}"),
-                }
+            .map(|arr| {
+                arr.iter()
+                    .map(|n| {
+                        let id = n["modId"].as_u64().unwrap_or(0);
+                        ModEntry {
+                            id: id.to_string(),
+                            name: s(&n["name"]),
+                            summary: s(&n["summary"]),
+                            downloads: n["downloads"].as_u64().unwrap_or(0),
+                            version: s(&n["version"]),
+                            versions: vec![],
+                            file_name: String::new(),
+                            url: format!("https://www.nexusmods.com/{d}/mods/{id}"),
+                        }
+                    })
+                    .collect()
             })
-            .collect())
+            .unwrap_or_default();
+        drop(v);
+        Ok(list)
     }
 }

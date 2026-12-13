@@ -32,11 +32,13 @@ impl CurseForge {
             let v = self.get("/v1/games", &[("pageSize", "50".into())])?;
             let list = v["data"]
                 .as_array()
-                .cloned()
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|x| Some((x["id"].as_u64()?, s(&x["name"]))))
-                .collect();
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|x| Some((x["id"].as_u64()?, s(&x["name"]))))
+                        .collect()
+                })
+                .unwrap_or_default();
+            drop(v);
             *cache = Some(list);
         }
         let n = norm(&g.name);
@@ -65,27 +67,34 @@ impl CurseForge {
         let total = v["pagination"]["totalCount"].as_u64().unwrap_or(0);
         let list = v["data"]
             .as_array()
-            .cloned()
-            .unwrap_or_default()
-            .iter()
-            .map(|m| {
-                let f = &m["latestFiles"][0];
-                let versions: Vec<String> = m["latestFilesIndexes"]
-                    .as_array()
-                    .map(|a| a.iter().map(|x| s(&x["gameVersion"])).filter(|x| !x.is_empty()).collect())
-                    .unwrap_or_default();
-                ModEntry {
-                    id: m["id"].as_u64().unwrap_or(0).to_string(),
-                    name: s(&m["name"]),
-                    summary: s(&m["summary"]),
-                    downloads: m["downloadCount"].as_f64().unwrap_or(0.0) as u64,
-                    version: s(&f["displayName"]),
-                    versions,
-                    file_name: s(&f["fileName"]),
-                    url: s(&m["links"]["websiteUrl"]),
-                }
+            .map(|arr| {
+                arr.iter()
+                    .map(|m| {
+                        let f = &m["latestFiles"][0];
+                        let versions: Vec<String> = m["latestFilesIndexes"]
+                            .as_array()
+                            .map(|a| {
+                                a.iter()
+                                    .map(|x| s(&x["gameVersion"]))
+                                    .filter(|x| !x.is_empty())
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        ModEntry {
+                            id: m["id"].as_u64().unwrap_or(0).to_string(),
+                            name: s(&m["name"]),
+                            summary: s(&m["summary"]),
+                            downloads: m["downloadCount"].as_f64().unwrap_or(0.0) as u64,
+                            version: s(&f["displayName"]),
+                            versions,
+                            file_name: s(&f["fileName"]),
+                            url: s(&m["links"]["websiteUrl"]),
+                        }
+                    })
+                    .collect()
             })
-            .collect();
+            .unwrap_or_default();
+        drop(v);
         Ok((list, total))
     }
 }

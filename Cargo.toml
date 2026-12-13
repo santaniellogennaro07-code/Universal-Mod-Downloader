@@ -1,6 +1,6 @@
 [package]
 name = "universal-mod-downloader"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Find installed games, pick a mod folder per game, browse mods from Nexus Mods, CurseForge and Modrinth."
 license = "MIT"
@@ -11,16 +11,18 @@ eframe = { version = "0.26", default-features = false, features = ["default_font
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 directories = "5"
-ureq = { version = "2", features = ["json"] }
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 sha2 = "0.10"
+mimalloc = { version = "0.1", default-features = false }
+image = { version = "0.24", default-features = false, features = ["jpeg", "png", "webp"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
 rfd = "0.14"
 
 [profile.release]
-opt-level = "s"
-lto = true
+opt-level = "z"
+lto = "fat"
 codegen-units = 1
 strip = true
 panic = "abort"
